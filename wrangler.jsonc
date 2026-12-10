@@ -1,0 +1,15 @@
+{
+  "name": "lobbers",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-20",
+  "workers_dev": false,
+  "routes": [{ "pattern": "lobbers.jrod.download", "custom_domain": true }],
+  // Required build mode: VITE_STATIC_FRONTEND=true VITE_SERVER_URL= npm run build
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": false
+  }
+}
