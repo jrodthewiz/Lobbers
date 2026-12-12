@@ -25,7 +25,7 @@ class Events {
     this.listeners.set(type, [...this.listeners.get(type) ?? [], handler]);
   }
   emit(type: string, values: Record<string, unknown> = {}) {
-    const event = { preventDefault: vi.fn(), target: { tagName: "BODY" }, ...values };
+    const event = { type, preventDefault: vi.fn(), target: { tagName: "BODY" }, ...values };
     for (const listener of this.listeners.get(type) ?? []) listener(event);
   }
 }
@@ -42,11 +42,12 @@ class ElementAdapter extends Events {
   setAttribute(name: string, value: string) { this.attributes.set(name, value); }
   getAttribute(name: string) { return this.attributes.get(name) ?? null; }
   setPointerCapture = vi.fn();
+  focus = vi.fn();
   append = vi.fn(); replaceChildren = vi.fn(); getContext = () => ({});
   querySelector(_selector: string): ElementAdapter { return this; }
   querySelectorAll(_selector: string): ElementAdapter[] { return []; }
 }
-type GameProbe = { start(): void; step(dt: number): void; charge: number; charging: boolean; swing: number; time: number; completed: boolean };
+type GameProbe = { start(): void; step(dt: number): void; frame(t: number): void; draw(t: number): void; charge: number; charging: boolean; swing: number; time: number; completed: boolean };
 const setup = (lane = false) => {
   const windowEvents = new Events(), documentEvents = new Events();
   const root = new ElementAdapter("DIV"), gameRoot = new ElementAdapter("DIV"), hammer = new ElementAdapter();
@@ -74,7 +75,12 @@ const setup = (lane = false) => {
   if (lane) message({ type: "demo-start", round: 1 });
   return { game, hammer, root, nodes, windowEvents, documentEvents, documentAdapter, message, saved };
 };
-const ticks = (game: GameProbe, count = 36) => { for (let i = 0; i < count; i++) game.step(1 / 60); };
+const ticks = (game: GameProbe, count = 36) => {
+  for (let i = 0; i < count; i++) game.step(1 / 60);
+  // Duel lanes publish their HUD once per frame after the fixed physics steps.
+  game.draw = vi.fn();
+  game.frame(0);
+};
 const idle = (button: ElementAdapter) => {
   expect(button.textContent).toBe("Hold → HAMMER");
   expect(button.dataset.charging).toBe("false");
@@ -110,20 +116,34 @@ describe("existing Hammer button charge cue", () => {
     const { game, hammer, windowEvents, saved } = setup(); idle(hammer);
     windowEvents.emit("keydown", { key: "j", code: "KeyJ", repeat: false });
     expect(hammer.textContent).toBe("Release 0%"); ticks(game); charged(game, hammer);
-    windowEvents.emit("keyup", { key: "j" });
+    windowEvents.emit("keyup", { key: "j", code: "KeyJ" });
     expect(game.charge).toBe(0); expect(game.swing).toBe(1); idle(hammer);
     expect(saved.get("unrelated-save")).toBe("keep");
   });
 
   it("shares touch-held state and cancels interrupted pointer holds without swinging", () => {
     const { game, hammer } = setup();
-    hammer.emit("pointerdown", { pointerId: 7 });
+    hammer.emit("pointerdown", { pointerId: 7, button: 0 });
     expect(hammer.setPointerCapture).toHaveBeenCalledWith(7);
     expect(hammer.textContent).toBe("Release 0%"); ticks(game); charged(game, hammer);
-    hammer.emit("pointercancel");
+    hammer.emit("pointercancel", { pointerId: 7 });
     expect(game.charge).toBe(0); expect(game.swing).toBe(0); idle(hammer);
-    hammer.emit("lostpointercapture"); idle(hammer);
+    hammer.emit("lostpointercapture", { pointerId: 7 }); idle(hammer);
     expect(hammer.dataset.held).toBe("false");
+  });
+
+  it("waits for the last keyboard or pointer hold and ignores stale capture loss", () => {
+    const { game, hammer, windowEvents } = setup();
+    windowEvents.emit("keydown", { key: "j", code: "KeyJ" });
+    hammer.emit("pointerdown", { pointerId: 4, button: 0 });
+    ticks(game);
+    hammer.emit("pointerup", { pointerId: 4 });
+    hammer.emit("lostpointercapture", { pointerId: 4 });
+    charged(game, hammer);
+    expect(game.swing).toBe(0);
+    windowEvents.emit("keyup", { key: "j", code: "KeyJ" });
+    expect(game.swing).toBe(1);
+    idle(hammer);
   });
 
   it.each(["blur", "hidden", "garage", "retry", "completion"])("clears immediately on %s", reason => {
@@ -148,5 +168,59 @@ describe("existing Hammer button charge cue", () => {
     duel.routeKey("Enter", true); ticks(game, 10); charged(game, hammer);
     message({ type: "demo-stop" });
     expect(game.charging).toBe(false); expect(game.charge).toBe(0); idle(hammer);
+  });
+  it("keeps duel wins out of the solo ladder and level best", () => {
+    const { game, saved, message } = setup(true);
+    const audio = (game as unknown as { audio: { play: ReturnType<typeof vi.fn> } }).audio;
+    saved.set("lobbers-demo-best-0", "1700");
+    Object.assign(game, { score: 3 });
+    game.step(1 / 60);
+    expect(game.completed).toBe(true);
+    expect(saved.get("lobbers-demo-best-0")).toBe("1700");
+    expect(saved.has("lobbers-demolition-progress")).toBe(false);
+    expect(audio.play).not.toHaveBeenCalledWith("round-win");
+    for (const round of [0, 1, 1]) message({ type: "demo-stop", round, sound: true });
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(audio.play).toHaveBeenCalledWith("round-win");
+  });
+
+  it.each([
+    [3, 44, 3, 44, -1],
+    [3, 44, 3, 45, 1],
+    [2, 0, 1, 0, 0],
+    [2, 0, 2, 0, -1],
+  ])("adjudicates %i at %i vs %i at %i with only one winner cue", (a, ta, b, tb, winner) => {
+    vi.stubGlobal("location", { origin: "http://review.invalid" });
+    const root = new ElementAdapter("DIV");
+    const frames = [0, 1].map(() => ({ contentWindow: { postMessage: vi.fn() } }));
+    const duel = Object.assign(Object.create(DemolitionDuel.prototype), {
+      root, frames, running: true, round: 4,
+      states: [{ targets: a, goal: 3, time: ta }, { targets: b, goal: 3, time: tb }],
+    });
+    duel.update();
+    duel.update();
+    expect(root.dataset.winner).toBe(String(winner));
+    frames.forEach((frame, i) => {
+      expect(frame.contentWindow.postMessage).toHaveBeenCalledTimes(1);
+      expect(frame.contentWindow.postMessage.mock.calls[0]![0]).toEqual({ type: "demo-stop", round: 4, sound: winner === i });
+    });
+  });
+
+  it("keeps duel holds independent, rejects stale rounds and routes shifted slash", () => {
+    const { game, hammer, message } = setup(true);
+    const duel = Object.assign(Object.create(DemolitionDuel.prototype), {
+      running: true, round: 1, frames: [{}, { contentWindow: { postMessage: message } }],
+    }) as { routeKey(key: string, down: boolean): boolean };
+    message({ type: "demo-input", round: 0, key: "hammer", down: true });
+    expect(game.charging).toBe(false);
+    duel.routeKey("Enter", true);
+    hammer.emit("pointerdown", { pointerId: 9, button: 0 });
+    ticks(game, 12);
+    hammer.emit("pointerup", { pointerId: 9 });
+    charged(game, hammer);
+    duel.routeKey("Enter", false);
+    expect(game.swing).toBe(1);
+    expect(duel.routeKey("?", true)).toBe(true);
+    expect((game as unknown as { water: unknown[] }).water.length).toBeGreaterThan(0);
   });
 });

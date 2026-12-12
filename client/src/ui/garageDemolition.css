@@ -1,0 +1,131 @@
+
+/* Keep the blueprint and controls on one sheet, including in duel lanes. */
+.demo-ui .paper-workshop {
+  inset: 12px max(12px, calc(50vw - 570px));
+  padding: 14px 22px;
+  gap: 12px;
+  color-scheme: light;
+  background: linear-gradient(90deg, #d75c46 0 6px, transparent 6px), #fff8e7;
+  box-shadow: 0 0 0 100vmax #163a38c9, 5px 6px #263d38;
+}
+.paper-workshop .garage-header { padding-bottom: 9px; gap: 14px; }
+.paper-workshop .garage-header > div { display: flex; align-items: center; gap: 18px; }
+.paper-workshop .garage-header h2 { margin: 0; font-size: clamp(34px, 5vh, 50px); letter-spacing: -1px; }
+.paper-workshop .garage-header span {
+  max-width: 96px; background: #f0c34b; padding: 5px 9px;
+  font: bold 11px/1.2 Consolas, monospace; letter-spacing: .5px;
+  transform: rotate(-3deg); border: 2px solid; box-shadow: 2px 2px;
+}
+.paper-workshop .garage-header::before {
+  content: ""; order: 1; flex: 1; height: 13px;
+  background: repeating-linear-gradient(-50deg, #263d38 0 5px, transparent 5px 10px);
+}
+.paper-workshop .garage-header button { order: 2; width: 42px; height: 42px; }
+.paper-workshop .garage-layout { grid-template-columns: 268px minmax(0,1fr); gap: 22px; padding: 4px; align-items: start; overscroll-behavior: contain; }
+.paper-workshop .garage-tools { margin-top: 10px; gap: 8px; }
+.paper-workshop .garage-tools button { font-size: 12px; min-height: 44px; padding: 6px; gap: 6px; }
+.paper-workshop .garage-tools b { text-align: center; font: bold 22px/1 Arial, sans-serif; }
+.paper-workshop .garage-tools button[aria-pressed=true],
+.paper-workshop .garage-frame-tabs [data-stage][aria-pressed=true] { background: #206d71; color: #fff8e7; box-shadow: 2px 3px #263d38; }
+.paper-workshop .garage-colors { justify-content: space-between; margin: 16px 4px; }
+.paper-workshop .garage-colors button { width: 30px; height: 30px; }
+.paper-workshop .garage-colors button:hover:not(:disabled) { background: var(--ink); }
+.paper-workshop .garage-toolbox label { margin-bottom: 4px; font-size: 10px; }
+.paper-workshop #partSize { min-height: 24px; margin: 0; }
+.paper-workshop #partSizeValue { background: #f0c34b; padding: 2px 6px; font: bold 13px monospace; }
+.paper-workshop .garage-tip { min-height: 48px; margin: 6px 0; font-size: 12px; line-height: 1.35; }
+.paper-workshop .garage-physics { margin: 0 0 12px; padding: 7px 9px; background: #deebdf; font: bold 12px/1.5 Consolas, monospace; }
+.paper-workshop .over-budget { background: #ffe0cb; border-color: #b53a26; }
+.paper-workshop .garage-presets { display: flex; flex-wrap: wrap; gap: 7px; padding-top: 9px; }
+.paper-workshop .garage-presets span { width: 100%; font-size: 10px; }
+.paper-workshop .garage-presets button { padding: 6px 9px; font-size: 11px; min-height: 34px; }
+.paper-workshop .garage-frame-tabs [data-stage] { font-size: 13px; min-height: 38px; }
+.paper-workshop .garage-animation-actions { margin-top: 10px; gap: 8px; }
+.paper-workshop .garage-animation-actions button { font-size: 11px; min-height: 30px; }
+.paper-workshop .garage-animation-actions button[aria-pressed] { background: #ffca3a; }
+.paper-workshop .garage-animation-actions button[aria-pressed=true] { background: #206d71; color: white; }
+.paper-workshop #garageFrameHint { font-size: 12px; color: #415951; }
+.paper-workshop .garage-canvas-label { padding: 8px 12px; font: bold 12px/1.2 Consolas, monospace; }
+.paper-workshop #vehicleDrawingCanvas {
+  width: min(100%, max(400px, calc((100dvh - 506px) * 1.6923077)));
+  border-top: 0; border-bottom: 0; box-shadow: 0 2px #263d38;
+}
+.paper-workshop .garage-bench-actions { margin-top: 10px; }
+.paper-workshop .garage-bench-actions button, .paper-workshop .garage-test button { font-size: 11px; min-height: 34px; }
+.paper-workshop #garageStatus { display: block; color: #206769; font-size: 12px; font-weight: bold; text-align: right; }
+.paper-workshop .garage-test { border-top: 2px dashed #263d3866; padding-top: 9px; margin-top: 12px; }
+.paper-workshop .garage-test strong { font-size: 12px; }
+.paper-workshop .garage-test p { display: none; }
+.paper-workshop #vehiclePreviewCanvas { height: 72px; }
+.paper-workshop .garage-footer { gap: 12px; padding-top: 10px; }
+.paper-workshop .garage-footer p { font-size: 12px; max-width: 370px; }
+.paper-workshop .garage-footer button { font-size: 12px; min-height: 44px; }
+.paper-workshop .garage-footer .garage-save { font-size: 16px; background: #b83d2b; padding-inline: 22px; }
+@media (min-width: 901px) {
+  .paper-workshop .garage-colors { margin-block: 12px; }
+  .paper-workshop .garage-tip { min-height: 36px; }
+  .paper-workshop .garage-physics { margin-bottom: 6px; }
+  .paper-workshop .garage-presets { gap: 5px; }
+}
+@media (max-width: 900px) {
+  .demo-ui .paper-workshop { inset: 5px; padding: 10px 12px 10px 16px; gap: 8px; }
+  .paper-workshop .garage-layout { grid-template-columns: 210px minmax(0,1fr); gap: 12px; }
+  .paper-workshop .garage-tools button { font-size: 10px; gap: 3px; }
+  .paper-workshop .garage-colors button { width: 23px; height: 23px; min-height: 23px; }
+  .paper-workshop .garage-footer p { font-size: 10px; max-width: 200px; }
+  .paper-workshop .garage-frame-tabs [data-stage] { font-size: 11px; }
+  .paper-workshop .garage-canvas-label { font-size: 10px; letter-spacing: 0; }
+  .paper-workshop .garage-test { flex-direction: row; align-items: center; }
+}
+@media (max-width: 600px) {
+  .demo-ui .paper-workshop:not([hidden]) { display: grid; overflow: hidden; }
+  .paper-workshop .garage-layout { overflow: auto; align-items: stretch; gap: 7px; }
+  .paper-workshop .garage-frame-tabs { margin-bottom: 7px; }
+  .paper-workshop .garage-layout > *, .paper-workshop .garage-toolbox > * { flex-shrink: 0; }
+  .paper-workshop .garage-header { margin: 0; gap: 6px; padding-bottom: 7px; }
+  .paper-workshop .garage-header > div { gap: 10px; }
+  .paper-workshop .garage-header span { font-size: 9px; max-width: 78px; padding: 4px; }
+  .paper-workshop .garage-header h2 { font-size: 27px; }
+  .paper-workshop .garage-tools { margin-top: 0; gap: 6px; }
+  .paper-workshop .garage-tools button { padding: 4px 1px; text-align: center; justify-content: center; }
+  .paper-workshop .garage-colors { margin: 2px 4px; }
+  .paper-workshop .garage-colors button { width: min(8vw, 34px); height: min(8vw, 34px); }
+  .paper-workshop .garage-frame-tabs [data-stage] { min-height: 40px; padding: 4px 2px; }
+  .paper-workshop #garageFrameHint { font-size: 11px; }
+  .paper-workshop .garage-tip { margin: 0; min-height: 0; text-wrap: balance; }
+  .paper-workshop .garage-toolbox > label[for="partSize"] {
+    margin-top: 20px;
+    border-top: 2px dashed #263d3866;
+    padding-top: 10px;
+  }
+  .paper-workshop .garage-physics { order: 2; margin: 0; padding: 4px 7px; font: bold 12px/1.45 Arial,sans-serif; }
+  .paper-workshop .garage-footer button { touch-action: manipulation; }
+  .paper-workshop .garage-animation-actions { margin-top: 6px; gap: 5px; }
+  .paper-workshop .garage-animation-actions button { flex: 1; min-height: 38px; padding: 3px; }
+  .paper-workshop .garage-animation-actions #garageFrameHint { width: 100%; }
+  .paper-workshop .garage-canvas-label { padding-block: 6px; }
+  .paper-workshop .garage-toolbox .garage-tools button { font-size: 11px; }
+  .paper-workshop .garage-bench-actions { flex-wrap: wrap; }
+  .paper-workshop #garageStatus { width: 100%; text-align: left; margin-top: 3px; }
+  .paper-workshop .garage-workbench { display: grid; grid-template-columns: 1fr 37%; }
+  .paper-workshop .garage-workbench > * { grid-column: 1 / -1; }
+  .paper-workshop .garage-test {
+    grid-column: 1; margin-top: 6px; padding-top: 5px; gap: 0;
+  }
+  .paper-workshop .garage-test > div:first-child { display: none; }
+  .paper-workshop .garage-test button { min-height: 40px; padding-inline: 5px; }
+  .paper-workshop #vehiclePreviewCanvas {
+    grid-column: 2; margin-top: 6px; height: 51px; width: 100%;
+    min-width: 0; object-fit: cover; border-top: 2px dashed #263d3866;
+  }
+  .paper-workshop .garage-footer { margin: 0; padding: 7px 0 2px; }
+  .paper-workshop .garage-footer p { display: none; }
+  .paper-workshop .garage-footer button { font-size: 11px; padding: 6px; }
+  .paper-workshop .garage-footer .garage-save { font-size: 14px; padding-inline: 6px; }
+  .paper-workshop #vehicleName { font-size: 16px; }
+}
+@media (max-width: 360px) {
+  .paper-workshop .garage-test button { font-size: 10px; padding-inline: 2px; }
+  .paper-workshop .garage-header span { display: none; }
+  .paper-workshop .garage-tools button { font-size: 9px; }
+}

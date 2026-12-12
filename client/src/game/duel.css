@@ -1,0 +1,113 @@
+/* Team colours also identify the lane when the keyboard legends collapse. */
+.demo-duel {
+  --teal: #126660;
+  --coral: #b13626;
+  --paper: #fff8e7;
+  --ink: #203834;
+  color-scheme: light;
+  background-color: var(--paper);
+  background-image: repeating-linear-gradient(#246a6810 0 1px, transparent 1px 24px);
+}
+.duel-header h1 { font-size: 40px; text-shadow: 2px 2px #ffca3a; transform: rotate(-1deg); }
+.duel-header p, .duel-rules { font-weight: 600; font-size: 12px; }
+.duel-header a, .duel-header button, .duel-header select {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; padding: 9px 13px; min-height: 44px;
+  box-shadow: 2px 3px var(--ink);
+}
+.demo-duel:is([data-phase="racing"],[data-phase="paused"]) #duelStart,
+.demo-duel:is([data-phase="building"],[data-phase="finished"]) #duelPause { display: none; }
+.duel-header button:hover:not(:disabled) { color: white; background: var(--teal); }
+.duel-readout {
+  display: grid; grid-template-columns: 1fr auto 1fr; gap: 0;
+  text-align: center; align-items: stretch; color: var(--ink);
+  border: 2px solid var(--ink); background: var(--ink);
+}
+.duel-readout span, .duel-readout strong {
+  padding: 8px 12px; display: flex; justify-content: center; align-items: center;
+  font: 21px/1.1 Impact, sans-serif; letter-spacing: .6px;
+}
+.duel-readout span:first-child, .duel-readout span:last-child { color: white; background: var(--teal); font-weight: 400; }
+.duel-readout span:last-child { background: var(--coral); }
+.duel-readout strong { background: var(--paper); font: bold 14px Arial, sans-serif; letter-spacing: 0; }
+[data-phase=finished] #duelStatus { background: #ffcc46; font: 26px/1 Impact, sans-serif; padding: 4px 36px; }
+.demo-duel .duel-lanes > section { border-color: var(--teal); box-shadow: 2px 3px var(--ink); }
+.demo-duel .duel-lanes > section:last-child { border-color: var(--coral); }
+.duel-lanes h2 { background: var(--teal); color: white; font-size: 19px; }
+.duel-lanes section:last-child h2 { background: var(--coral); }
+.duel-lanes h2 small { font: bold 12px/1.8 Arial,sans-serif; max-width: 85%; }
+[data-winner="0"] .duel-lanes section:first-child h2::after,
+[data-winner="1"] .duel-lanes section:last-child h2::after { content: "  ★"; color: #ffcc46; }
+[data-phase=paused] .duel-lanes section > div { position: relative; }
+[data-phase=paused] .duel-lanes section > div::after {
+  content: "PAUSED"; position: absolute; inset: 0; display: grid; place-items: center;
+  color: white; font: 38px Impact, sans-serif; letter-spacing: 2px; background: #16353296;
+}
+.demo-lane { --team: #126660; }
+.demo-lane[data-lane="2"] { --team: #b13626; }
+.demo-lane .demo-score { top: 8px; left: 8px; padding: 4px 9px; gap: 15px; background: #fff8e7; border: 2px solid var(--team); }
+.demo-lane .demo-score div:first-child { display: none; }
+.demo-lane .demo-score small { font-size: 10px; }
+.demo-lane .demo-score strong { font-size: 21px; }
+.demo-lane .demo-blueprint-stats { top: 64px; font: bold 13px Arial, sans-serif; color: #203834; }
+.demo-lane[data-racing=true] .demo-top, .demo-lane[data-racing=true] .demo-blueprint-stats { display: none; }
+.demo-lane .demo-controls { gap: 5px; bottom: 8px; align-items: stretch; }
+.demo-lane .demo-controls > div { gap: 5px; }
+.demo-lane .demo-controls button { font-size: 12px; min-height: 46px; min-width: 46px; padding: 5px 8px; justify-content: center; }
+.demo-lane .demo-controls .hammer { min-width: 100px; }
+.demo-lane .demo-controls button[data-held=true]:not(.hammer) { color: white; background: var(--team); }
+.demo-lane .demo-tools #openGarageButton { font-size: 12px; padding: 8px; min-height: 42px; }
+@media (max-width: 980px) {
+  .duel-header h1 { font-size: 30px; }
+  .duel-header p { display: none; }
+  .duel-header a,.duel-header button,.duel-header select { padding: 6px; font-size: 12px; }
+  .duel-lanes h2 small { font-size: 10px; }
+}
+@media (max-width: 700px) {
+  .demo-duel { gap: 7px; padding: 6px 8px 9px; grid-template-rows: auto auto minmax(0,1fr); }
+  .duel-header { gap: 5px; }
+  .duel-header h1 { font-size: 25px; }
+  .duel-header > div:last-child { flex-wrap: nowrap; gap: 6px; }
+  .duel-header select { flex: 1; max-width: none; width: 0; }
+  .duel-header a,.duel-header button,.duel-header select { min-height: 40px; font-size: 11px; padding: 5px; }
+  .duel-readout strong { max-width: none; font: bold 12px/1.15 Arial,sans-serif; }
+  .duel-readout span { font-size: 15px; letter-spacing: 0; }
+  .duel-readout > * { padding: 6px 4px; }
+  [data-phase=finished] #duelStatus { font-size: 19px; padding: 4px 12px; }
+  .duel-lanes h2 { font-size: 14px; padding: 3px 8px; }
+  .duel-lanes h2 small, .duel-rules { display: none; }
+  .duel-lanes { gap: 7px; }
+}
+@media (max-width: 500px) {
+  .demo-lane .demo-controls { inset: auto 5px 7px; display: grid; grid-template-columns: 3fr 4fr; gap: 4px; }
+  .demo-lane .demo-controls > div { display: grid; grid-template-columns: 1fr 1fr 1.08fr; gap: 4px; }
+  .demo-lane .demo-controls > div:last-child { grid-template-columns: 1.1fr 1.1fr 1.7fr; }
+  .demo-lane .demo-controls button, .demo-lane .demo-controls .hammer { min-width: 0; padding: 2px; font-size: 12px; }
+  .demo-lane .demo-score { top: 4px; left: 6px; padding: 2px 5px; gap: 8px; }
+  .demo-lane .demo-blueprint-stats { display: none; }
+  .demo-lane .demo-score div { display: flex; align-items: center; gap: 4px; }
+  .demo-lane .demo-score strong { font-size: 16px; }
+  .demo-lane .demo-score small { font-size: 10px; letter-spacing: 0; }
+  .demo-lane .demo-top { top: 4px; right: 5px; }
+  .demo-lane .demo-tools #openGarageButton { min-height: 42px; font-size: 12px; padding: 4px; }
+}
+@media (max-width: 700px), (max-height: 510px) {
+  .demo-duel[data-editing="1"] .duel-lanes section:first-child,
+  .demo-duel[data-editing="2"] .duel-lanes section:last-child {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    background: var(--paper);
+    border-radius: 0;
+    grid-template-rows: minmax(0,1fr);
+  }
+  .demo-duel:is([data-editing="1"],[data-editing="2"]) h2 { display: none; }
+}
+@media (max-height: 510px) {
+  .demo-duel { padding: 4px 7px; gap: 5px; grid-template-rows: auto auto minmax(0,1fr); }
+  .duel-header > div:first-child,.duel-rules,.duel-lanes h2 { display: none; }
+  .duel-header > div:last-child { width: 100%; justify-content: space-between; }
+  .duel-readout > * { padding: 3px; font-size: 12px; }
+  .duel-lanes { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0,1fr); }
+  .duel-lanes > section { grid-template-rows: minmax(0,1fr); }
+}

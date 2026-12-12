@@ -1,3 +1,6 @@
+
+import { drawBoom, drawImpact, drawReach } from "./demolitionEffects";
+import { paperCity } from "./paperCity";
 import Phaser from "phaser";
 import { Garage } from "../ui/Garage";
 import { GameAudio } from "../audio/GameAudio";
@@ -68,6 +71,8 @@ type Piece = {
     hit: boolean;
     label: string | undefined;
     kind: "brick" | "tank" | "plank";
+    shop?: string;
+    floor?: number;
     toughness:number;
     toughnessMax:number;
 };
@@ -99,6 +104,8 @@ export class DemolitionGame {
     private joints: Joint[] = [];
     private design: VehicleDesign = garageDefault();
     private keys = new Set<string>();
+    private pointers = new Map<number, string>();
+    private heldKeys = new Map<string, string>();
     private particles: Scrap[] = [];
     private water: Body[] = [];
     private charge = 0;
@@ -116,7 +123,8 @@ export class DemolitionGame {
     private camera = 0;
     private waterReleased = false;
     private best = 0;
-    private burst: Point | null = null;
+    private burst: (Point & { hits: number; broken: number; reach: number }) | null = null;
+    private awards: (Point & { age: number })[] = [];
     private burstAge = 0;
     private jumpCooldown = 0;
     private progress=parseDemolitionProgress(null);
@@ -133,7 +141,7 @@ export class DemolitionGame {
         this.root.className = "hud demo-ui";
         try{this.progress=parseDemolitionProgress(localStorage.getItem("lobbers-demolition-progress"));this.course=this.progress.unlocked;}catch{/* Optional saves. */}
         if(this.lane){this.course=this.requestedCourse;this.root.classList.add("demo-lane");}
-        this.root.innerHTML = `<header class="demo-top"><div class="demo-brand">LOBBERS.<small>DOODLE DEMOLITION DEPARTMENT</small></div><div class="demo-ticket"><strong id="demoMission"></strong><span id="demoObjective">Draw a machine. Make a beautiful mess.</span></div><div class="demo-tools"><select id="demoCourse" aria-label="Demolition challenge">${COURSES.map((c, i) => `<option value="${i}">${c.name}</option>`).join("")}</select><button id="openGarageButton">✎ Draw your machine</button><button id="demoRetry" aria-label="Retry challenge">↻ Retry</button></div></header><section class="demo-score" aria-label="Challenge progress"><div><strong id="demoTargets">0 / 3</strong><small>TARGETS TOPPLED</small></div><div><strong id="demoTime">60</strong><small>SECONDS OF BAD IDEAS</small></div><div><strong id="demoFuel">100%</strong><small>THRUSTER</small></div></section><div class="demo-hint" id="demoHint" role="status"></div><nav class="demo-controls" aria-label="Machine controls"><div><button data-hold="left" aria-label="Drive left">← A</button><button data-hold="right" aria-label="Drive right">D →</button><button data-tap="hop">↑ Hop</button></div><div><button data-hold="boost">» Boost</button><button data-tap="water">≈ Water</button><button data-hold="hammer" class="hammer" aria-label="${HAMMER_ACCESSIBLE_LABEL}">Hold → HAMMER</button></div></nav><section class="demo-results" id="demoResults" role="dialog" aria-label="Challenge results" hidden><small>OFFICIAL DAMAGE REPORT</small><h2 id="demoResultTitle"></h2><p id="demoResultText"></p><button id="demoAgain">↻ Another bad idea</button><button id="demoNext">Next playground →</button></section>`;
+        this.root.innerHTML = `<header class="demo-top"><div class="demo-brand">LOBBERS.<small>DOODLE DEMOLITION</small></div><div class="demo-ticket"><strong id="demoMission"></strong><span id="demoObjective">Draw a machine. Make a beautiful mess.</span></div><div class="demo-tools"><select id="demoCourse" aria-label="Demolition challenge">${COURSES.map((c, i) => `<option value="${i}">${c.name}</option>`).join("")}</select><button id="openGarageButton">✎ Draw your machine</button><button id="demoRetry" aria-keyshortcuts="R" aria-label="Retry challenge">↻ Retry</button></div></header><section class="demo-score" aria-label="Challenge progress"><div><strong id="demoTargets">0 / 3</strong><small>TARGETS</small></div><div><strong id="demoTime">60</strong><small>SECONDS</small></div><div><strong id="demoFuel">100%</strong><small>FUEL</small></div></section><div class="demo-hint" id="demoHint" role="status"></div><nav class="demo-controls" aria-label="Machine controls"><div><button data-hold="left" aria-label="Drive left">←<span> A</span></button><button data-hold="right" aria-label="Drive right"><span>D </span>→</button><button data-tap="hop"><span><span>↑</span> Hop</span> <kbd>Space</kbd></button></div><div><button data-hold="boost"><span><span>»</span> Boost</span> <kbd>Shift</kbd></button><button data-tap="water"><span><span>≈</span> Water</span> <kbd>W</kbd></button><button data-hold="hammer" class="hammer" aria-keyshortcuts="J" aria-label="${HAMMER_ACCESSIBLE_LABEL}">Hold → HAMMER</button></div></nav><section class="demo-results" id="demoResults" role="dialog" aria-label="Challenge results" hidden><small>OFFICIAL DAMAGE REPORT</small><h2 id="demoResultTitle"></h2><p id="demoResultText"></p><button id="demoAgain">↻ Replay</button><button id="demoNext">Next playground →</button></section>`;
         this.hammerButton = this.root.querySelector<HTMLButtonElement>('[data-hold="hammer"]');
         this.canvas = document.createElement("canvas");
         this.canvas.className = "demolition-canvas";
@@ -142,7 +150,50 @@ export class DemolitionGame {
         this.ctx = this.canvas.getContext("2d")!;
         const plan=document.createElement("div");plan.className="demo-blueprint-stats";plan.id="demoBlueprintStats";this.root.append(plan);
         if(!this.lane){const duel=document.createElement("a");duel.className="demo-duel-entry";duel.href="?mode=duel";duel.textContent="⚑ Side-by-side 1v1";this.root.append(duel);}
-        else{window.addEventListener("message",event=>{if(event.origin!==location.origin||event.source!==parent)return;const data=event.data;if(data?.type==="demo-pause"){this.matchPaused=Boolean(data.paused);this.release();}if(data?.type==="demo-cancel")this.release();if(data?.type==="demo-start"){this.matchPaused=false;this.duelRound=Number(data.round)||0;this.matchStarted=true;this.reset();this.root.querySelector<HTMLButtonElement>("#openGarageButton")!.disabled=true;}if(data?.type==="demo-stop"){this.matchStarted=false;this.release();this.root.querySelector<HTMLButtonElement>("#openGarageButton")!.disabled=false;}if(data?.type==="demo-input"&&typeof data.key==="string"&&["left","right","boost","hammer","hop","water"].includes(data.key)){if(data.key==="hop"&&data.down)this.hop();else if(data.key==="water"&&data.down)this.spray();else this.input(data.key,Boolean(data.down));}});this.root.querySelector<HTMLElement>("#demoResults")!.style.display="none";}
+        else {
+            this.root.dataset.lane = this.lane;
+            this.canvas.setAttribute("aria-label", "Teal. Drive with A and D, hop with Space, hold J to swing, Shift boosts, W sprays water.");
+            if (this.lane === "2") {
+                this.root.querySelector('[data-hold="left"]')!.textContent = "←";
+                this.root.querySelector('[data-hold="right"]')!.textContent = "→";
+                this.hammerButton?.setAttribute("aria-keyshortcuts", "Enter");
+                this.canvas.setAttribute("aria-label", "Coral. Drive with left and right, hop with up, hold Enter to swing, down boosts, slash sprays water.");
+            }
+            window.addEventListener("message", event => {
+                if (event.origin !== location.origin || event.source !== parent) return;
+                const data = event.data;
+                if (data?.type === "demo-pause") {
+                    this.matchPaused = Boolean(data.paused);
+                    this.release();
+                }
+                if (data?.type === "demo-cancel") this.release();
+                if (data?.type === "demo-start" || data?.type === "demo-stop") {
+                    if (data.type === "demo-stop") {
+                        if (data.round != null && data.round !== this.duelRound) return;
+                        if (this.matchStarted && data.sound === true) this.audio.play("round-win");
+                    }
+                    this.matchStarted = data.type === "demo-start";
+                    this.matchPaused = false;
+                    this.root.dataset.racing = String(this.matchStarted);
+                    this.root.querySelector<HTMLButtonElement>("#openGarageButton")!.disabled = this.matchStarted;
+                    if (this.matchStarted) {
+                        this.duelRound = Number(data.round) || 0;
+                        this.reset();
+                    } else this.release();
+                }
+                if (data?.type !== "demo-input" || !this.matchStarted || this.matchPaused
+                    || (data.round != null && data.round !== this.duelRound)) return;
+                const key = data.key;
+                if (key === "hop" || key === "water") {
+                    if (data.down) key === "hop" ? this.hop() : this.spray();
+                } else if (["left","right","boost","hammer"].includes(key)) {
+                    if (data.down) this.heldKeys.set(key, key);
+                    else this.heldKeys.delete(key);
+                    if (data.down || ![...this.pointers.values()].includes(key)) this.input(key, Boolean(data.down));
+                }
+            });
+            this.root.querySelector<HTMLElement>("#demoResults")!.style.display = "none";
+        }
         this.audio.preload();
         const sound = document.createElement("button");
         sound.type = "button";
@@ -157,24 +208,69 @@ export class DemolitionGame {
         for (const id of ["demoRetry", "demoAgain"])
             this.root.querySelector(`#${id}`)!.addEventListener("click", () => this.reset());
         this.root.querySelector("#demoNext")!.addEventListener("click", () => { this.course = Math.min(this.progress.unlocked,this.course+1);this.reset(); });
-        this.root.querySelector("#demoCourse")!.addEventListener("change", e => { this.course = Math.min(this.progress.unlocked,Number((e.target as HTMLSelectElement).value)); this.reset(); });
+        this.root.querySelector("#demoCourse")!.addEventListener("change", e => { this.course = Math.min(this.progress.unlocked,Number((e.target as HTMLSelectElement).value)); this.reset(); (e.target as HTMLSelectElement).blur(); });
         this.root.querySelectorAll<HTMLButtonElement>("[data-hold]").forEach(b => {
-            b.addEventListener("pointerdown", e => { if (this.completed)
-                return; e.preventDefault(); b.setPointerCapture(e.pointerId); this.input(b.dataset.hold!, true); b.dataset.held = "true"; });
-            const up = () => { this.input(b.dataset.hold!, false); b.dataset.held = "false"; };
-            b.addEventListener("pointerup", up);
-            const cancel=()=>{this.keys.delete(b.dataset.hold!);if(b.dataset.hold==="hammer"){this.charging=false;this.charge=0;}b.dataset.held="false";updateHammerCue(this.hammerButton, this.charging, this.charge);};
-            b.addEventListener("pointercancel", cancel);
-            b.addEventListener("lostpointercapture", cancel);
+            const key = b.dataset.hold!;
+            b.addEventListener("pointerdown", e => {
+                if (this.completed || this.paused() || e.button !== 0) return;
+                e.preventDefault();
+                b.setPointerCapture(e.pointerId);
+                this.pointers.set(e.pointerId, key);
+                this.input(key, true);
+                b.dataset.held = "true";
+            });
+            // Keep capture on the original button so a sliding thumb can switch
+            // direction without disturbing a second finger or the other lane.
+            if (key === "left" || key === "right") b.addEventListener("pointermove", e => {
+                const held = this.pointers.get(e.pointerId);
+                if (!held || e.pointerType !== "touch") return;
+                const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-hold]");
+                const next = under?.dataset.hold;
+                if (!under || (next !== "left" && next !== "right") || next === held) return;
+                this.pointers.set(e.pointerId, next);
+                if (![...this.pointers.values()].includes(held)) {
+                    this.root.querySelector<HTMLElement>(`[data-hold="${held}"]`)!.dataset.held = "false";
+                    if (![...this.heldKeys.values()].includes(held)) this.input(held, false);
+                }
+                under.dataset.held = "true";
+                this.input(next, true);
+            });
+            const end = (e: PointerEvent) => {
+                const key = this.pointers.get(e.pointerId);
+                if (!key || !this.pointers.delete(e.pointerId) || [...this.pointers.values()].includes(key)) return;
+                const active = key === b.dataset.hold ? b : this.root.querySelector<HTMLElement>(`[data-hold="${key}"]`)!;
+                active.dataset.held = "false";
+                if ([...this.heldKeys.values()].includes(key)) return;
+                if (e.type === "pointerup") this.input(key, false);
+                else {
+                    this.keys.delete(key);
+                    if (key === "hammer") {
+                        this.charging = false;
+                        this.charge = 0;
+                        updateHammerCue(this.hammerButton, false, 0);
+                    }
+                }
+            };
+            b.addEventListener("pointerup", end);
+            b.addEventListener("pointercancel", end);
+            b.addEventListener("lostpointercapture", end);
         });
-        this.root.querySelectorAll<HTMLButtonElement>("[data-tap]").forEach(b => b.addEventListener("click", () => b.dataset.tap === "hop" ? this.hop() : this.spray()));
+        this.root.querySelectorAll<HTMLButtonElement>("[data-tap]").forEach(b => {
+            const tap = () => b.dataset.tap === "hop" ? this.hop() : this.spray();
+            // Secondary fingers often produce no click while the first holds Drive.
+            b.addEventListener("pointerdown", e => { if (e.button === 0) { e.preventDefault(); tap(); } });
+            b.addEventListener("click", e => { if (e.detail === 0) tap(); });
+        });
         const mapping: Record<string, string> = { a: "left", ArrowLeft: "left", d: "right", ArrowRight: "right", Shift: "boost", j: "hammer" };
         window.addEventListener("keydown", e => { if (this.paused() || /INPUT|SELECT/.test((e.target as HTMLElement)?.tagName))
-            return; if(this.lane){if(e.repeat&&[" ","w","W","ArrowUp","/"].includes(e.key))return;parent.postMessage({type:"demo-key",key:e.key,down:true},location.origin);if([" ","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Enter","/"].includes(e.key))e.preventDefault();return;}const key = mapping[e.key]??mapping[e.key.toLowerCase()]; if (key) {
+            return; if(this.lane){if(e.repeat){e.preventDefault();return;}parent.postMessage({type:"demo-key",key:e.code==="Slash"?"/":e.key,down:true},location.origin);if([" ","ArrowLeft","ArrowRight","ArrowUp","ArrowDown","Enter","/"].includes(e.key))e.preventDefault();return;}const key = mapping[e.key]??mapping[e.key.toLowerCase()]; if (key) {
             e.preventDefault();
-            this.input(key, true);
+            if (!e.repeat) {
+                this.heldKeys.set(e.code, key);
+                this.input(key, true);
+            }
         } if (!e.repeat) {
-            if (e.code === "Space") {
+            if (e.code === "Space" && !this.completed) {
                 e.preventDefault();
                 this.hop();
             }
@@ -183,7 +279,8 @@ export class DemolitionGame {
             if (e.key.toLowerCase() === "r")
                 this.reset();
         } });
-        window.addEventListener("keyup", e => { if(this.lane){parent.postMessage({type:"demo-key",key:e.key,down:false},location.origin);return;}const key = mapping[e.key]??mapping[e.key.toLowerCase()]; if (key)
+        window.addEventListener("keyup", e => { if(this.lane){parent.postMessage({type:"demo-key",key:e.code==="Slash"?"/":e.key,down:false},location.origin);return;}const key = mapping[e.key]??mapping[e.key.toLowerCase()]; if (key && this.heldKeys.delete(e.code)
+            && ![...this.heldKeys.values()].includes(key) && ![...this.pointers.values()].includes(key))
             this.input(key, false); });
         window.addEventListener("blur", () => this.release());
         document.addEventListener("visibilitychange", () => { if (document.hidden)
@@ -198,7 +295,7 @@ export class DemolitionGame {
         requestAnimationFrame(t => this.frame(t));
     }
     private paused() { return this.root.dataset.garageOpen === "true" || document.hidden || Boolean(this.lane&&(!this.matchStarted||this.matchPaused)); }
-    private resize() { const ratio = Math.min(devicePixelRatio || 1, 2); this.canvas.width = Math.round(innerWidth * ratio); this.canvas.height = Math.round(innerHeight * ratio); }
+    private resize() { const ratio = Math.min(devicePixelRatio || 1, 2); this.canvas.width = Math.round(innerWidth * ratio); this.canvas.height = Math.round(innerHeight * ratio); if (this.chassis) this.draw(performance.now()); }
     private input(key: string, down: boolean) { if(down&&(this.completed||this.paused()))return;if (down)
         this.keys.add(key);
     else
@@ -213,7 +310,7 @@ export class DemolitionGame {
         }
         updateHammerCue(this.hammerButton, this.charging, this.charge);
     } }
-    private release() { this.keys.clear(); this.charging = false; this.charge = 0; this.root.querySelectorAll<HTMLElement>("[data-held]").forEach(b => b.dataset.held = "false"); updateHammerCue(this.hammerButton, this.charging, this.charge); }
+    private release() { this.pointers.clear(); this.heldKeys.clear(); this.keys.clear(); this.charging = false; this.charge = 0; this.root.querySelectorAll<HTMLElement>("[data-held]").forEach(b => b.dataset.held = "false"); updateHammerCue(this.hammerButton, this.charging, this.charge); }
     private reset() {
         if (this.engine) {
             M.Composite.clear(this.engine.world, false);
@@ -234,10 +331,13 @@ export class DemolitionGame {
         this.completed = false;
         this.travel = 0;
         this.burst = null;
+        this.awards = [];
+        this.facing = 1;
         this.jumpCooldown = 0;
         this.obstacles=[];
         this.release();
         this.root.querySelector<HTMLElement>("#demoResults")!.hidden = true;
+        this.root.dataset.urgent = "false";
         this.text("demoMission", this.challenge.name);
         this.text("demoHint", this.challenge.hint);
         this.text("demoObjective",`CHALLENGE ${this.course+1} · ${this.progress.unlocked+1} unlocked · best ${this.progress.best[this.course]??0}`);
@@ -247,7 +347,7 @@ export class DemolitionGame {
         M.Composite.add(this.engine.world, [floor, M.Bodies.rectangle(-50, 400, 80, 900, { isStatic: true }), M.Bodies.rectangle(2300, 400, 80, 900, { isStatic: true })]);
         this.design = currentVehicle() ?? garageDefault();
         this.blueprint=demolitionBlueprint(this.design);
-        this.text("demoBlueprintStats",`${Math.round(this.blueprint.width)} × ${Math.round(this.blueprint.height)} hull · ${(this.blueprint.massFactor*this.blueprint.efficiency).toFixed(1)}× impact · ${Math.round(this.blueprint.reach)} reach · ${this.blueprint.cost}/100 build${this.blueprint.cost>100?' · power reduced':''}`);
+        this.text("demoBlueprintStats",`${Math.round(this.blueprint.width)}×${Math.round(this.blueprint.height)}\u00a0hull · ${(this.blueprint.massFactor*this.blueprint.efficiency).toFixed(1)}×\u00a0impact · ${Math.round(this.blueprint.reach)}\u00a0reach · ${this.blueprint.cost}/100\u00a0build${this.blueprint.cost>100?' · power reduced':''}`);
         this.chassis = M.Bodies.fromVertices(350+this.blueprint.center.x,690+this.blueprint.center.y,[this.blueprint.vertices],{ density: .003, friction: .4, restitution: .1, collisionFilter: { group: -1 } });
         M.Composite.add(this.engine.world, [this.chassis]);
         const wheelParts = this.design.parts.filter(p => p.kind === "wheel");
@@ -258,6 +358,10 @@ export class DemolitionGame {
             const joint = M.Constraint.create({ bodyA: this.chassis, pointA: offset, bodyB: wheel, length: 0, stiffness: .7, damping: .15 });
             M.Composite.add(this.engine.world, [wheel, joint]);
             this.wheels.push(wheel);
+        }
+        if (this.lane && !this.matchStarted) {
+            // Settle the preview on its wheels without running the clock or disturbing towers.
+            for (let i = 0; i < 36; i++) M.Engine.update(this.engine, 1000 / 60);
         }
         if (this.challenge.layout === 0) {
             this.tower(720, 4, "BAKERY", true);
@@ -299,6 +403,8 @@ export class DemolitionGame {
         let prev = [left, right];
         for (let row = 0; row < floors; row++) {
             const p = this.piece(x, GROUND - 100 - row * 66, 140, 62, ["#f0c34b", "#e9b59a", "#91b4ae"][row % 3]!, target && row === floors - 1, "brick", row === floors - 1 ? name : undefined);
+            p.shop = name;
+            p.floor = row;
             for (const q of prev) {
                 const joint = M.Constraint.create({ bodyA: q.body, bodyB: p.body, pointA: { x: 0, y: -q.h / 2 }, pointB: { x: q.body.position.x - x, y: p.h / 2 }, length: 4, stiffness: .2 });
                 this.joints.push(joint);
@@ -314,33 +420,58 @@ export class DemolitionGame {
         M.Body.setVelocity(b, { x: b.velocity.x, y: -9 }); this.jumpCooldown = .7; }
     private machineOrigin():Point {const c=this.blueprint.center,a=this.chassis.angle;return {x:this.chassis.position.x-c.x*Math.cos(a)+c.y*Math.sin(a),y:this.chassis.position.y-c.x*Math.sin(a)-c.y*Math.cos(a)};}
     private hammerAnchor(): Point { const mount = this.design.parts.find(p => p.kind === "cannon"); const x = (mount?.x ?? 15) * .65 * this.facing, y = (mount?.y ?? -25) * .65; const angle = this.chassis.angle;const origin=this.machineOrigin();return { x: origin.x + x * Math.cos(angle) - y * Math.sin(angle), y: origin.y + x * Math.sin(angle) + y * Math.cos(angle) }; }
+    private strikeReach(power: number) {
+        const size = this.design.parts.find(p => p.kind === "cannon")?.size ?? 18;
+        return 100 + power * size * 5;
+    }
+    private inReach(p: Piece, origin: Point, reach: number) {
+        const dx = (p.body.position.x - origin.x) * this.facing;
+        return dx > -40 && dx < reach && Math.abs(p.body.position.y - origin.y + 25) < 110;
+    }
+    // Pick the closest reachable body independently of tower construction order.
+    // The impulse still affects every piece in range.
+    private contactPoint(origin: Point, reach: number) {
+        let best: Point | undefined;
+        let distance = Infinity;
+        for (const p of this.pieces) {
+            if (!this.inReach(p, origin, reach)) continue;
+            const dx = (p.body.position.x - origin.x) * this.facing;
+            const d = dx >= 0 ? dx : reach - dx;
+            if (d < distance) {
+                distance = d;
+                best = p.body.position;
+            }
+        }
+        return best;
+    }
     private strike() {
         if (this.completed || this.paused())
             return;
         const power = .3 + this.charge * .7;
         this.swing = 1;
         const origin = this.hammerAnchor();
-        const reach = 100 + power * (this.design.parts.find(p => p.kind === "cannon")?.size ?? 18) * 5;
+        const reach = this.strikeReach(power);
+        const contact = this.contactPoint(origin, reach);
         let hits = 0;
         let broken=0,reinforced=0;
         for (const p of this.pieces) {
-            const dx = p.body.position.x - origin.x;
-            const dy = p.body.position.y - (origin.y - 25);
-            if (dx * this.facing > -40 && dx * this.facing < reach && Math.abs(dy) < 110) {
+            if (this.inReach(p, origin, reach)) {
                 p.toughness-=power*this.blueprint.massFactor*this.blueprint.efficiency;
                 if(p.toughness<=0){this.breakPiece(p,power*this.blueprint.massFactor*this.blueprint.efficiency);broken++;}
                 else {reinforced++;this.scraps(p.body.position.x,p.body.position.y,4,"#b98ac6");}
                 hits++;
             }
         }
-        this.burst = { x: origin.x + this.facing * reach * .75, y: origin.y - 30 };
+        this.burst = { x: contact?.x ?? origin.x + this.facing * reach, y: contact?.y ?? origin.y - 30, hits, broken, reach };
         this.burstAge = 0;
-        this.scraps(this.burst.x, this.burst.y, hits ? 22 : 7, "#f0c34b");
+        if (hits) this.scraps(this.burst.x, this.burst.y, 22, "#f0c34b");
         this.charge = 0;
         this.audio.play(hits ? "fragment-impact" : "throw-release");
         if(reinforced)this.text("demoHint",`${reinforced} reinforced piece${reinforced===1?'':'s'} still holding. Charge again or build a heavier hull.${broken?` ${broken} broken.`:''}`);
         else if(broken)this.text("demoHint",broken>2?"That's a chain reaction. Our lawyers are delighted.":"Support removed. Stand back and admire your terrible work.");
-        else this.text("demoHint","Out of reach. Move closer or extend your hammer mount.");
+        else if (this.contactPoint(origin, this.strikeReach(1)))
+            this.text("demoHint", "Just short. Hold longer until the sight turns green.");
+        else this.text("demoHint", "Move closer or fit a larger hammer.");
     }
     private breakPiece(p: Piece, power: number) { for (const j of [...this.joints])
         if (j.bodyA === p.body || j.bodyB === p.body) {
@@ -398,6 +529,7 @@ export class DemolitionGame {
             if (p.target && !p.hit && (Math.abs(p.body.angle) > .52 || p.body.position.y - p.start.y > 80)) {
                 p.hit = true;
                 this.score++;
+                this.awards.push({ ...p.body.position, age: 0 });
                 this.scraps(p.body.position.x, p.body.position.y, 20, p.color);
             }
             if (p.kind === "tank" && !this.waterReleased && (Math.abs(p.body.angle) > .4 || p.body.position.y - p.start.y > 70))
@@ -410,11 +542,12 @@ export class DemolitionGame {
             p.life -= dt * .7;
         }
         this.particles = this.particles.filter(p => p.life > 0);
-        if (this.burst)
-            this.burstAge += dt;
+        if (this.burst) this.burstAge += dt;
+        for (const note of this.awards) note.age += dt;
+        if (this.awards.length) this.awards = this.awards.filter(note => note.age < .86);
         if (this.chassis.position.y > 1000)
             this.recover();
-        this.hud();
+        if (!this.lane) this.hud();
         if (this.score >= this.challenge.goal || this.time <= 0)
             this.finish();
     }
@@ -423,18 +556,28 @@ export class DemolitionGame {
         M.Body.setVelocity(b, { x: 0, y: 0 });
         M.Body.setAngularVelocity(b, 0);
     } this.text("demoHint", "Back on your wheels. Keep making bad decisions."); }
-    private finish() { this.completed = true; this.hud(); this.release(); const won = this.score >= this.challenge.goal; this.audio.play(won ? "round-win" : "round-lose"); this.text("demoResultTitle", won ? "Beautiful disaster." : "Needs more chaos."); const points = this.score * 1000 + Math.ceil(this.time) * 10;
-        if(!this.lane){this.progress=completeDemolition(this.progress,this.course,points,won);try{localStorage.setItem("lobbers-demolition-progress",JSON.stringify(this.progress));}catch{/* Keep progress in memory. */}}
-        this.root.querySelector<HTMLButtonElement>("#demoNext")!.disabled=!won;this.text("demoNext",won?`Challenge ${this.course+2} unlocked →`:"Finish this challenge to advance");try {
+    private finish() { this.completed = true; this.hud(); this.release(); const won = this.score >= this.challenge.goal;
+        // The duel parent owns the result. Never publish a race to the solo ladder.
+        if (this.lane) return;
+        this.audio.play(won ? "round-win" : "round-lose");
+        this.text("demoResultTitle", won ? "Beautiful disaster." : "Needs more chaos."); const points = this.score * 1000 + Math.ceil(this.time) * 10;
+        this.progress = completeDemolition(this.progress, this.course, points, won);
+        try { localStorage.setItem("lobbers-demolition-progress", JSON.stringify(this.progress)); }
+        catch { /* Keep progress in memory. */ }
+        this.root.querySelector<HTMLButtonElement>("#demoNext")!.disabled=!won;this.text("demoNext",won?`Next challenge →`:"Next challenge locked");try {
         this.best = Math.max(points, Number(localStorage.getItem(`lobbers-demo-best-${this.course}`) || 0));
         localStorage.setItem(`lobbers-demo-best-${this.course}`, String(this.best));
     }
     catch {
         this.best = points;
-    } this.text("demoResultText", `${this.score} targets toppled · ${points.toLocaleString()} damage points · Best ${this.best.toLocaleString()}. ${won ? "Your invention passed inspection. Somehow." : "Move a wheel, charge a bigger swing, or break the tank. Try another idea."}`); this.root.querySelector<HTMLElement>("#demoResults")!.hidden = false; }
+    } this.text("demoResultText", `${this.score} targets toppled · ${points.toLocaleString()} damage points · Best ${this.best.toLocaleString()}. ${won ? "Your invention passed inspection. Somehow." : "Move a wheel, charge a bigger swing, or break the tank. Try another idea."}`); this.root.querySelector<HTMLElement>("#demoResults")!.hidden = false;
+        this.root.querySelector<HTMLButtonElement>(won ? "#demoNext" : "#demoAgain")!.focus(); }
     private text(id: string, value: string) { const el = this.root.querySelector(`#${id}`)!; if (el.textContent !== value)
         el.textContent = value; }
-    private hud() { updateHammerCue(this.hammerButton, this.charging, this.charge); this.text("demoTargets", `${this.score} / ${this.challenge.goal}`); this.text("demoTime", String(Math.ceil(this.time))); this.text("demoFuel", `${Math.round(this.fuel)}%`); this.root.dataset.demoTargets = String(this.score); this.root.dataset.demoCompleted = String(this.completed);if(this.lane)parent.postMessage({type:"demo-state",round:this.duelRound,lane:this.lane,course:this.course,targets:this.score,goal:this.challenge.goal,time:this.time,completed:this.completed,garage:this.root.dataset.garageOpen==="true"},location.origin); }
+    private hud() {
+        const urgent = String(this.time <= 10);
+        if (this.root.dataset.urgent !== urgent) this.root.dataset.urgent = urgent;
+        updateHammerCue(this.hammerButton, this.charging, this.charge); this.text("demoTargets", `${this.score} / ${this.challenge.goal}`); this.text("demoTime", String(Math.ceil(this.time))); this.text("demoFuel", `${Math.round(this.fuel)}%`); this.root.dataset.demoTargets = String(this.score); this.root.dataset.demoCompleted = String(this.completed);if(this.lane)parent.postMessage({type:"demo-state",round:this.duelRound,lane:this.lane,course:this.course,targets:this.score,goal:this.challenge.goal,time:this.time,completed:this.completed,garage:this.root.dataset.garageOpen==="true"},location.origin); }
     private frame(t: number) { const elapsed = Math.min(.08, (t - this.last) / 1000 || 0); this.last = t; if (!this.paused()) {
         this.accumulator += elapsed;
         let n = 0;
@@ -449,57 +592,18 @@ export class DemolitionGame {
         const ctx = this.ctx;
         const w = innerWidth, h = innerHeight;
         const phone = w <= 700;
-        const scale = this.lane?Math.max(.4,Math.min(.65,(h-130)/450)):phone ? .65 : Math.max(.45, Math.min(w / 1440, h / 900));
+        const scale = this.lane?Math.max(.33,Math.min(.65,(h-112)/470)):phone ? Math.min(.65, Math.max(.38, (h - 150) / 480)) : Math.max(.45, Math.min(w / 1440, h / 900));
         const vw = w / scale;
-        const groundScreenY = h - (this.lane ? 85 : phone ? 170 : 105);
-        this.camera += (Math.max(0, Math.min(2200 - vw, this.chassis.position.x - vw * (phone ? .25 : .35))) - this.camera) * .08;
+        const groundScreenY = h - (this.lane ? 76 : h <= 540 ? 72 : phone ? 170 : 105);
+        const desired = Math.max(0, Math.min(2300 - vw, this.chassis.position.x - vw * (phone ? .25 : .35)));
+        this.camera += (desired - this.camera) * (this.lane ? .14 : .08);
         ctx.setTransform(this.canvas.width / w, 0, 0, this.canvas.height / h, 0, 0);
         ctx.fillStyle = "#fff8e7";
         ctx.fillRect(0, 0, w, h);
         ctx.save();
         ctx.scale(scale, scale);
         ctx.translate(-this.camera, groundScreenY / scale - GROUND);
-        ctx.strokeStyle = "#263d380b";
-        ctx.lineWidth = 1;
-        for (let x = 0; x < 2400; x += 35) {
-            ctx.beginPath();
-            ctx.moveTo(x, -1200);
-            ctx.lineTo(x, 900);
-            ctx.stroke();
-        }
-        for (let y = -800; y < 1000; y += 35) {
-            ctx.beginPath();
-            ctx.moveTo(0, y);
-            ctx.lineTo(2400, y);
-            ctx.stroke();
-        }
-        ctx.fillStyle = "#f0c34b";
-        ctx.beginPath();
-        ctx.arc(1850, 180, 65, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "#263d38";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.fillStyle = "#91b4ae55";
-        ctx.beginPath();
-        ctx.moveTo(-100, GROUND);
-        for (let x = -100; x < 2400; x += 70)
-            ctx.lineTo(x, 650 + Math.sin(x * .004) * 40);
-        ctx.lineTo(2400, GROUND);
-        ctx.fill();
-        ctx.fillStyle = "#dce6ca";
-        ctx.fillRect(-100, GROUND, 2600, 300);
-        ctx.strokeStyle = "#263d38";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(-100, GROUND);
-        ctx.lineTo(2400, GROUND);
-        ctx.stroke();
-        for (let x = 0; x < 2200; x += 120) {
-            ctx.fillStyle = "#263d3850";
-            ctx.font = "10px Arial";
-            ctx.fillText(`${x / 10} m`, x, GROUND + 25);
-        }
+        paperCity(ctx, GROUND, this.camera, vw, h / scale, this.challenge.layout);
         for(const o of this.obstacles){ctx.fillStyle="#b98ac6";ctx.strokeStyle="#263d38";ctx.lineWidth=3;ctx.fillRect(o.body.position.x-o.w/2,o.body.position.y-o.h/2,o.w,o.h);ctx.strokeRect(o.body.position.x-o.w/2,o.body.position.y-o.h/2,o.w,o.h);ctx.fillStyle="#263d38";ctx.font="bold 12px Arial";ctx.textAlign="center";ctx.fillText("LOW CLEARANCE",o.body.position.x,o.body.position.y);}
         for (const piece of this.pieces) drawDemolitionPiece(ctx, piece);
         ctx.fillStyle = "#237f87aa";
@@ -510,10 +614,34 @@ export class DemolitionGame {
         }
         const p = this.machineOrigin();
         ctx.save();
+        ctx.fillStyle = "#263d3845";
+        ctx.beginPath(); ctx.ellipse(p.x, GROUND + 3, 70, 7, 0, 0, 2 * Math.PI); ctx.fill();
+        // Link the moving wheel centers to the real body instead of floating below it.
+        ctx.lineCap = "round"; ctx.strokeStyle = "#203834"; ctx.lineWidth = 10;
+        for (const wheel of this.wheels) {
+            ctx.beginPath(); ctx.moveTo(this.chassis.position.x, this.chassis.position.y);
+            ctx.lineTo(wheel.position.x, wheel.position.y); ctx.stroke();
+        }
+        ctx.restore();
+        ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(this.chassis.angle);
         ctx.scale(.65 * this.facing, .65);
-        drawVehicleCanvas(ctx, { ...this.design, parts: this.design.parts.filter(part => part.kind !== "wheel" && part.kind !== "cannon") }, { angle: -.15, travel: this.travel, thrust: this.keys.has("boost") ? 1 : 0, charge: this.charge, shield: false, time: t });
+        drawVehicleCanvas(ctx, { ...this.design,
+            ...(this.lane === "2" && !currentVehicle() ? { strokes: this.design.strokes.map(s => ({ ...s, color: "#d45138" })) } : {}),
+            parts: this.design.parts.filter(part => part.kind !== "wheel" && part.kind !== "cannon") }, { angle: -.15, travel: this.travel, thrust: this.keys.has("boost") ? 1 : 0, charge: this.charge, shield: false, time: t });
+        if (!currentVehicle()) {
+            // Stock buggy only. A custom hull keeps its original strokes and colors.
+            ctx.fillStyle = "#fff8e7";
+            ctx.beginPath(); ctx.moveTo(-28, -23); ctx.lineTo(-17, -43);
+            ctx.lineTo(24, -43); ctx.lineTo(37, -23); ctx.fill();
+            ctx.strokeStyle = "#263d38"; ctx.lineWidth = 3; ctx.closePath(); ctx.stroke();
+            ctx.fillStyle = "#ffc64d"; ctx.fillRect(-74, 0, 150, 6);
+            ctx.fillRect(62, -17, 13, 10);
+            ctx.beginPath(); ctx.moveTo(-57, -20); ctx.lineTo(-62, -67); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-62, -67); ctx.lineTo(-103, -57); ctx.lineTo(-60, -44);
+            ctx.closePath(); ctx.fillStyle = this.lane === "2" ? "#ffca3a" : "#ef573b"; ctx.fill(); ctx.stroke();
+        }
         ctx.restore();
         for (const wheel of this.wheels) {
             const radius = Math.max(...wheel.vertices.map(v => Math.hypot(v.x - wheel.position.x, v.y - wheel.position.y)));
@@ -522,7 +650,7 @@ export class DemolitionGame {
             ctx.rotate(wheel.angle);
             ctx.fillStyle = "#263d38";
             ctx.beginPath();
-            ctx.arc(0, 0, radius, 0, Math.PI * 2);
+            ctx.arc(0, 0, radius + 2, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = "#fff8e7";
             ctx.beginPath();
@@ -536,43 +664,74 @@ export class DemolitionGame {
             ctx.moveTo(0, -radius * .6);
             ctx.lineTo(0, radius * .6);
             ctx.stroke();
+            ctx.beginPath(); ctx.arc(0, 0, radius * .33, 0, Math.PI * 2);
+            ctx.fillStyle = "#ffca3a"; ctx.fill(); ctx.stroke();
             ctx.restore();
         }
         const anchor = this.hammerAnchor();
-        ctx.save();
-        ctx.translate(anchor.x, anchor.y);
-        ctx.scale(this.facing, 1);
-        const angle = this.swing > 0 ? -.7 + 2 * (1 - this.swing) : -1.2 - this.charge * .8;
-        ctx.rotate(angle);
-        ctx.fillStyle = "#e9b59a";
-        ctx.strokeStyle = "#263d38";
-        ctx.lineWidth = 3;
-        ctx.fillRect(0, -7, 105 + this.charge * 45, 14);
-        ctx.strokeRect(0, -7, 105 + this.charge * 45, 14);
-        ctx.fillStyle = "#f0c34b";
-        ctx.fillRect(95 + this.charge * 45, -27, 35, 54);
-        ctx.strokeRect(95 + this.charge * 45, -27, 35, 54);
-        ctx.restore();
+        const extension = this.burst?.hits
+            ? Math.max(58, Math.min(this.burst.reach, (this.burst.x - anchor.x) * this.facing))
+            : 78;
+        drawBoom(ctx, anchor, this.facing, this.charge, this.swing, extension);
         if (this.charging) {
-            ctx.fillStyle = "#263d38";
-            ctx.fillRect(p.x - 40, p.y - 95, 80, 8);
-            ctx.fillStyle = "#f0c34b";
-            ctx.fillRect(p.x - 38, p.y - 93, 76 * this.charge, 4);
+            const reach = this.strikeReach(.3 + this.charge * .7);
+            const contact = this.contactPoint(anchor, reach);
+            const ready = Boolean(contact);
+            const withinCharge = !ready && this.contactPoint(anchor, this.strikeReach(1));
+            // Distinguish a short windup from a machine parked too far away.
+            const cue = ready ? "IN REACH" : withinCharge ? "KEEP HOLDING" : "MOVE CLOSER";
+            drawReach(ctx, anchor, this.facing, reach, contact);
+            ctx.save();
+            const size = Math.max(1, .8 / scale);
+            ctx.translate(Math.max(this.camera + 56 * size, Math.min(p.x, this.camera + vw - 56 * size)), p.y - 216);
+            ctx.scale(size, size);
+            const tx = -54, ty = -33;
+            ctx.fillStyle = "#203834"; ctx.fillRect(tx, ty, 108, 33);
+            ctx.fillStyle = ready ? "#73ffcb" : "#fff8e7";
+            ctx.textAlign = "center"; ctx.font = "bold 13px Arial";
+            ctx.fillText(cue, 0, ty + 16);
+            ctx.fillStyle = "#ffca3a"; ctx.fillRect(tx + 4, ty + 22, 100 * this.charge, 7);
+            ctx.restore();
         }
         for (const s of this.particles) {
             ctx.globalAlpha = s.life;
             ctx.fillStyle = s.color;
-            ctx.fillRect(s.x, s.y, 7, 4);
+            ctx.save();
+            ctx.translate(s.x, s.y);
+            ctx.rotate(s.vx * (1 - s.life) * 5);
+            ctx.fillRect(-6, -3, 12, 6);
+            ctx.fillStyle = "#fff8e7"; ctx.fillRect(-5, -3, 4, 2);
+            ctx.restore();
         }
         ctx.globalAlpha = 1;
         if (this.burst && this.burstAge < 1) {
             ctx.save();
+            drawImpact(ctx, this.burst, this.burstAge, this.burst.broken, this.burst.hits, this.completed);
             ctx.translate(this.burst.x, this.burst.y);
             drawEffectCanvas(ctx, this.design, this.burstAge);
+            ctx.restore();
+        }
+        for (const note of this.awards) {
+            if (this.completed) break;
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, (.86 - note.age) * 4);
+            ctx.font = "30px Impact, sans-serif"; ctx.textAlign = "center";
+            ctx.lineWidth = 7; ctx.strokeStyle = "#203834"; ctx.fillStyle = "#ffca3a";
+            const y = note.y - 153 - note.age * 105;
+            ctx.strokeText("+1 ★", note.x, y); ctx.fillText("+1 ★", note.x, y);
             ctx.restore();
         }
         ctx.restore();
         const view = { scale, cameraX: this.camera, worldOriginY: groundScreenY - GROUND * scale };
         for (const piece of this.pieces) drawDemolitionTargetBadge(ctx, piece, view);
+        if (this.challenge.layout === 1 && !this.waterReleased && !this.lane && phone && h > 540) {
+            const tank = this.pieces.find(piece => piece.kind === "tank");
+            if (tank && (tank.body.position.x - this.camera) * scale > w + 24) {
+                ctx.fillStyle = "#18606c";
+                ctx.beginPath(); ctx.roundRect(w - 93, groundScreenY + 26, 93, 30, [6, 0, 0, 6]); ctx.fill();
+                ctx.fillStyle = "#fff8e7"; ctx.textAlign = "center"; ctx.font = "bold 14px Arial";
+                ctx.fillText("TANK →", w - 46, groundScreenY + 46);
+            }
+        }
     }
 }
