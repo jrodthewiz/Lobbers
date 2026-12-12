@@ -1,4 +1,5 @@
 import "./duel.css";
+import "./print.css";
 import { demolitionChallenge, parseDemolitionProgress } from "../../../shared/game/demolitionChallenges";
 type LaneState={targets:number;goal:number;time:number;completed:boolean;garage:boolean};
 export class DemolitionDuel {

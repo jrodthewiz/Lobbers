@@ -1,3 +1,4 @@
+import { facade } from "./paperCraft";
 /** Paper/ink presentation only; positions and awarded target states come from the game. */
 export type DemolitionPieceAppearance = {
   body: { position: { x: number; y: number }; angle: number };
@@ -166,6 +167,7 @@ export const drawDemolitionPiece = (ctx: CanvasRenderingContext2D, piece: Demoli
       ctx.stroke();
     } else if (piece.shop) {
       shopFront(ctx, piece);
+      facade(ctx, piece);
     } else if (piece.w > 80) {
       for (let i = -1; i <= 1; i++) {
         ctx.fillStyle = PAPER;
@@ -209,7 +211,14 @@ export const drawDemolitionTargetBadge = (ctx: CanvasRenderingContext2D, piece: 
   if (!badge) return;
   ctx.save();
   try {
-    ctx.fillStyle = badge.fill; ctx.strokeStyle = INK; ctx.lineWidth = TARGET_BADGE_STROKE_WIDTH;
+    ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = TARGET_BADGE_STROKE_WIDTH;
+    ctx.beginPath();
+    for (let n=0;n<24;n++){
+      const theta=n*Math.PI/12, radius=badge.radius+(n%2?1:5);
+      ctx.lineTo(badge.x+Math.cos(theta)*radius,badge.y+Math.sin(theta)*radius);
+    }
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = badge.fill; ctx.strokeStyle = "#ffde71";
     ctx.beginPath(); ctx.arc(badge.x, badge.y, badge.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = badge.glyphColor; ctx.font = "bold 17px Arial";
     ctx.textAlign = "center"; ctx.textBaseline = "middle";

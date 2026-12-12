@@ -51,8 +51,8 @@ export class Garage {
     root.append(this.panel);
     if (mode === "demolition") {
       this.panel.classList.add("paper-workshop");
-      this.panel.querySelector(".garage-header span")!.textContent = "LOBBERS  /  MACHINE SHOP";
-      this.panel.querySelector(".garage-header h2")!.textContent = "Draw trouble.";
+      this.panel.querySelector(".garage-header span")!.textContent = "LOBBERS / DESIGN DEPT.";
+      this.panel.querySelector(".garage-header h2")!.textContent = "Machine shop";
       this.panel.querySelector(".garage-test strong")!.textContent = "TEST RUN";
       this.panel.querySelector(".garage-test p")!.textContent = "Live preview";
       this.panel.querySelector("[data-garage='shield']")!.textContent = "Glow coil";
@@ -335,13 +335,28 @@ export class Garage {
         this.paintReach(ctx);
         return;
       }
+      // Folded corner and drafting marks stay outside the usable drawing area.
+      ctx.save();
+      ctx.fillStyle="#b8d2c2";
+      ctx.beginPath();ctx.moveTo(827,0);ctx.lineTo(880,53);ctx.lineTo(827,53);ctx.fill();
+      ctx.fillStyle="#fff3cc";
+      ctx.beginPath();ctx.moveTo(827,0);ctx.lineTo(880,0);ctx.lineTo(880,53);ctx.fill();
+      ctx.strokeStyle="#34797a66"; ctx.lineWidth=2;
+      for (const x of [49,831]) for (const y of [76,437]) {
+        ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.moveTo(x-19,y);ctx.lineTo(x+19,y);
+        ctx.moveTo(x,y-19);ctx.lineTo(x,y+19);ctx.stroke();
+      }
+      ctx.fillStyle="#226062";ctx.font="bold 19px Consolas, monospace";
+      ctx.fillText("FIG. "+String(["vehicle","pose","start","end"].indexOf(this.stage)+1).padStart(2,"0"),27,35);
+      ctx.fillText("FRONT   →",714,490);
+      ctx.restore();
       // Registration ticks mark the actual drawing limits, including the bottom wheel clearance.
       ctx.save();
       ctx.strokeStyle = "#237f8790"; ctx.lineWidth = 2; ctx.beginPath();
       for (const x of [99, 781]) for (const y of [61.5, 442.8]) {
         ctx.moveTo(x + (x < 440 ? 25 : -25), y); ctx.lineTo(x, y); ctx.lineTo(x, y + (y < 325 ? 25 : -25));
       }
-      for (let i = -11; i <= 11; i++) {
+      for (let i = -11; i <= 8; i++) {
         const x = 440 + 31 * i;
         ctx.moveTo(x, 479); ctx.lineTo(x, i % 5 === 0 ? 499 : 488);
       }

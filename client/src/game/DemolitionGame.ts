@@ -1,3 +1,4 @@
+import { foldedEdge, tornFace, buggyCab } from "./paperCraft";
 
 import { drawBoom, drawImpact, drawReach } from "./demolitionEffects";
 import { paperCity } from "./paperCity";
@@ -73,6 +74,7 @@ type Piece = {
     kind: "brick" | "tank" | "plank";
     shop?: string;
     floor?: number;
+    torn?: boolean;
     toughness:number;
     toughnessMax:number;
 };
@@ -124,8 +126,11 @@ export class DemolitionGame {
     private waterReleased = false;
     private best = 0;
     private burst: (Point & { hits: number; broken: number; reach: number }) | null = null;
-    private awards: (Point & { age: number })[] = [];
+    private awards: (Point & { age: number; chain: number })[] = [];
     private burstAge = 0;
+    private chain = 0;
+    private bestChain = 0;
+    private chainTime = 0;
     private jumpCooldown = 0;
     private progress=parseDemolitionProgress(null);
     private blueprint=demolitionBlueprint(this.design);
@@ -332,6 +337,8 @@ export class DemolitionGame {
         this.travel = 0;
         this.burst = null;
         this.awards = [];
+        this.chain = this.bestChain = this.chainTime = 0;
+        delete this.root.dataset.outcome;
         this.facing = 1;
         this.jumpCooldown = 0;
         this.obstacles=[];
@@ -473,7 +480,7 @@ export class DemolitionGame {
             this.text("demoHint", "Just short. Hold longer until the sight turns green.");
         else this.text("demoHint", "Move closer or fit a larger hammer.");
     }
-    private breakPiece(p: Piece, power: number) { for (const j of [...this.joints])
+    private breakPiece(p: Piece, power: number) { p.torn = true; for (const j of [...this.joints])
         if (j.bodyA === p.body || j.bodyB === p.body) {
             M.Composite.remove(this.engine.world, j);
             this.joints.splice(this.joints.indexOf(j), 1);
@@ -502,6 +509,7 @@ export class DemolitionGame {
         if (this.completed || this.paused())
             return;
         this.time = Math.max(0, this.time - dt);
+        this.chainTime = Math.max(0, this.chainTime - dt);
         this.jumpCooldown = Math.max(0, this.jumpCooldown - dt);
         this.swing = Math.max(0, this.swing - dt * 3);
         if (this.charging)
@@ -529,7 +537,14 @@ export class DemolitionGame {
             if (p.target && !p.hit && (Math.abs(p.body.angle) > .52 || p.body.position.y - p.start.y > 80)) {
                 p.hit = true;
                 this.score++;
-                this.awards.push({ ...p.body.position, age: 0 });
+                this.chain = this.chainTime > 0 ? this.chain + 1 : 1;
+                this.bestChain = Math.max(this.bestChain, this.chain);
+                this.chainTime = 1.65;
+                this.awards.push({ ...p.body.position, age: 0, chain: this.chain });
+                if (this.chain > 1) {
+                    this.audio.play("item-pickup", .65, 1 + .08 * this.chain);
+                    this.text("demoHint", this.chain + " in a row! Keep the chain going.");
+                }
                 this.scraps(p.body.position.x, p.body.position.y, 20, p.color);
             }
             if (p.kind === "tank" && !this.waterReleased && (Math.abs(p.body.angle) > .4 || p.body.position.y - p.start.y > 70))
@@ -538,7 +553,13 @@ export class DemolitionGame {
         for (const p of this.particles) {
             p.x += p.vx;
             p.y += p.vy;
-            p.vy += .18;
+            p.vy += .21;
+            p.vx *= .993;
+            if (p.y > GROUND && p.vy > 0) {
+                p.y = GROUND;
+                p.vy *= -.33;
+                p.vx *= .75;
+            }
             p.life -= dt * .7;
         }
         this.particles = this.particles.filter(p => p.life > 0);
@@ -560,7 +581,8 @@ export class DemolitionGame {
         // The duel parent owns the result. Never publish a race to the solo ladder.
         if (this.lane) return;
         this.audio.play(won ? "round-win" : "round-lose");
-        this.text("demoResultTitle", won ? "Beautiful disaster." : "Needs more chaos."); const points = this.score * 1000 + Math.ceil(this.time) * 10;
+        this.root.dataset.outcome = won ? "clear" : "retry";
+        this.text("demoResultTitle", won ? "Block cleared!" : "One more swing?"); const points = this.score * 1000 + Math.ceil(this.time) * 10;
         this.progress = completeDemolition(this.progress, this.course, points, won);
         try { localStorage.setItem("lobbers-demolition-progress", JSON.stringify(this.progress)); }
         catch { /* Keep progress in memory. */ }
@@ -570,7 +592,7 @@ export class DemolitionGame {
     }
     catch {
         this.best = points;
-    } this.text("demoResultText", `${this.score} targets toppled · ${points.toLocaleString()} damage points · Best ${this.best.toLocaleString()}. ${won ? "Your invention passed inspection. Somehow." : "Move a wheel, charge a bigger swing, or break the tank. Try another idea."}`); this.root.querySelector<HTMLElement>("#demoResults")!.hidden = false;
+    } this.text("demoResultText", `${this.score} / ${this.challenge.goal} targets · ${points.toLocaleString()} points · Best ${this.best.toLocaleString()}\n${this.bestChain>1 ? "Best chain ×" + this.bestChain + " · " : ""}${won ? Math.ceil(this.time) + " seconds to spare" : "Aim low at the striped supports."}`); this.root.querySelector<HTMLElement>("#demoResults")!.hidden = false;
         this.root.querySelector<HTMLButtonElement>(won ? "#demoNext" : "#demoAgain")!.focus(); }
     private text(id: string, value: string) { const el = this.root.querySelector(`#${id}`)!; if (el.textContent !== value)
         el.textContent = value; }
@@ -603,13 +625,20 @@ export class DemolitionGame {
         ctx.save();
         ctx.scale(scale, scale);
         ctx.translate(-this.camera, groundScreenY / scale - GROUND);
-        paperCity(ctx, GROUND, this.camera, vw, h / scale, this.challenge.layout);
+        const kick = this.burst?.hits && this.burstAge < .19 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? 4 * (1 - this.burstAge / .19) * Math.sin(this.burstAge * 95) : 0;
+        ctx.translate(kick, 0);
+        paperCity(ctx, GROUND, this.camera, vw, h / scale, this.challenge.layout, t);
         for(const o of this.obstacles){ctx.fillStyle="#b98ac6";ctx.strokeStyle="#263d38";ctx.lineWidth=3;ctx.fillRect(o.body.position.x-o.w/2,o.body.position.y-o.h/2,o.w,o.h);ctx.strokeRect(o.body.position.x-o.w/2,o.body.position.y-o.h/2,o.w,o.h);ctx.fillStyle="#263d38";ctx.font="bold 12px Arial";ctx.textAlign="center";ctx.fillText("LOW CLEARANCE",o.body.position.x,o.body.position.y);}
-        for (const piece of this.pieces) drawDemolitionPiece(ctx, piece);
-        ctx.fillStyle = "#237f87aa";
+        for (const piece of this.pieces) foldedEdge(ctx, piece);
+        for (const piece of this.pieces) {
+            drawDemolitionPiece(ctx, piece);
+            if (piece.torn || piece.hit) tornFace(ctx, piece);
+        }
+        ctx.fillStyle = "#198dccbd";
         for (const b of this.water) {
             ctx.beginPath();
-            ctx.arc(b.position.x, b.position.y, 5, 0, Math.PI * 2);
+            ctx.arc(b.position.x, b.position.y, 6, 0, Math.PI * 2);
             ctx.fill();
         }
         const p = this.machineOrigin();
@@ -630,18 +659,7 @@ export class DemolitionGame {
         drawVehicleCanvas(ctx, { ...this.design,
             ...(this.lane === "2" && !currentVehicle() ? { strokes: this.design.strokes.map(s => ({ ...s, color: "#d45138" })) } : {}),
             parts: this.design.parts.filter(part => part.kind !== "wheel" && part.kind !== "cannon") }, { angle: -.15, travel: this.travel, thrust: this.keys.has("boost") ? 1 : 0, charge: this.charge, shield: false, time: t });
-        if (!currentVehicle()) {
-            // Stock buggy only. A custom hull keeps its original strokes and colors.
-            ctx.fillStyle = "#fff8e7";
-            ctx.beginPath(); ctx.moveTo(-28, -23); ctx.lineTo(-17, -43);
-            ctx.lineTo(24, -43); ctx.lineTo(37, -23); ctx.fill();
-            ctx.strokeStyle = "#263d38"; ctx.lineWidth = 3; ctx.closePath(); ctx.stroke();
-            ctx.fillStyle = "#ffc64d"; ctx.fillRect(-74, 0, 150, 6);
-            ctx.fillRect(62, -17, 13, 10);
-            ctx.beginPath(); ctx.moveTo(-57, -20); ctx.lineTo(-62, -67); ctx.stroke();
-            ctx.beginPath(); ctx.moveTo(-62, -67); ctx.lineTo(-103, -57); ctx.lineTo(-60, -44);
-            ctx.closePath(); ctx.fillStyle = this.lane === "2" ? "#ffca3a" : "#ef573b"; ctx.fill(); ctx.stroke();
-        }
+        if (!currentVehicle()) buggyCab(ctx,this.lane==="2",this.charge,this.travel,this.keys.has("boost"));
         ctx.restore();
         for (const wheel of this.wheels) {
             const radius = Math.max(...wheel.vertices.map(v => Math.hypot(v.x - wheel.position.x, v.y - wheel.position.y)));
@@ -650,6 +668,10 @@ export class DemolitionGame {
             ctx.rotate(wheel.angle);
             ctx.fillStyle = "#263d38";
             ctx.beginPath();
+            for(let i=0;i<10;i++) {
+                ctx.rotate(Math.PI/5);
+                ctx.fillRect(-3,-radius-3,6,6);
+            }
             ctx.arc(0, 0, radius + 2, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = "#fff8e7";
@@ -682,7 +704,7 @@ export class DemolitionGame {
             const cue = ready ? "IN REACH" : withinCharge ? "KEEP HOLDING" : "MOVE CLOSER";
             drawReach(ctx, anchor, this.facing, reach, contact);
             ctx.save();
-            const size = Math.max(1, .8 / scale);
+            const size = Math.max(1, .9 / scale);
             ctx.translate(Math.max(this.camera + 56 * size, Math.min(p.x, this.camera + vw - 56 * size)), p.y - 216);
             ctx.scale(size, size);
             const tx = -54, ty = -33;
@@ -699,8 +721,13 @@ export class DemolitionGame {
             ctx.save();
             ctx.translate(s.x, s.y);
             ctx.rotate(s.vx * (1 - s.life) * 5);
-            ctx.fillRect(-6, -3, 12, 6);
-            ctx.fillStyle = "#fff8e7"; ctx.fillRect(-5, -3, 4, 2);
+            const flutter = Math.cos((1 - s.life) * 15 + s.vx);
+            ctx.scale(1, flutter);
+            ctx.beginPath();ctx.moveTo(-10,-6);ctx.lineTo(9,-4);ctx.lineTo(5,1);
+            ctx.lineTo(8,6);ctx.lineTo(-8,4);ctx.closePath();ctx.fill();
+            ctx.lineWidth=1.2;ctx.strokeStyle="#172d3b";ctx.stroke();
+            ctx.fillStyle = "#fff8e7";
+            ctx.beginPath();ctx.moveTo(-9,-5);ctx.lineTo(6,-3);ctx.lineTo(-2,1);ctx.fill();
             ctx.restore();
         }
         ctx.globalAlpha = 1;
@@ -718,11 +745,15 @@ export class DemolitionGame {
             ctx.font = "30px Impact, sans-serif"; ctx.textAlign = "center";
             ctx.lineWidth = 7; ctx.strokeStyle = "#203834"; ctx.fillStyle = "#ffca3a";
             const y = note.y - 153 - note.age * 105;
-            ctx.strokeText("+1 ★", note.x, y); ctx.fillText("+1 ★", note.x, y);
+            const stamp = note.chain > 1 ? "CHAIN ×" + note.chain : "+1 ★";
+            ctx.translate(note.x, y);ctx.rotate(-.1);
+            const pop = Math.max(1, .86 / scale) * (1 + .25 * Math.sin(Math.min(1,note.age * 6) * Math.PI));
+            ctx.scale(pop,pop);
+            ctx.strokeText(stamp,0,0);ctx.fillText(stamp,0,0);
             ctx.restore();
         }
         ctx.restore();
-        const view = { scale, cameraX: this.camera, worldOriginY: groundScreenY - GROUND * scale };
+        const view = { scale, cameraX: this.camera-kick, worldOriginY: groundScreenY - GROUND * scale };
         for (const piece of this.pieces) drawDemolitionTargetBadge(ctx, piece, view);
         if (this.challenge.layout === 1 && !this.waterReleased && !this.lane && phone && h > 540) {
             const tank = this.pieces.find(piece => piece.kind === "tank");

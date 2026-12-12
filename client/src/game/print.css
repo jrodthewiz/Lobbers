@@ -1,0 +1,205 @@
+/* Printed stock, registration strips and punched tickets for the demolition modes. */
+.demo-ui, .demo-duel {
+  --press: #162f40;
+  --stock: #fff5d8;
+  --sun: #ffcb3b;
+  --poppy: #ef5334;
+  --lagoon: #11676c;
+  --rules: repeating-linear-gradient(0deg, #154e6b0c 0 1px, transparent 1px 18px);
+  --grain: radial-gradient(#3d251816 .7px, transparent .9px);
+  --display: Impact, Haettenschweiler, "Arial Narrow Bold", "Arial Black", sans-serif;
+}
+.demo-ui:not(.demo-lane) {
+  --paper:var(--stock);
+  --ink:var(--press);
+}
+.demo-ui:not(.demo-lane) .demo-top {
+  color: var(--stock);
+  background: radial-gradient(#71aeba22 1px,transparent 1px) 0 0/5px 5px, var(--press);
+  border-bottom: 4px solid #102a3b;
+  box-shadow: 0 4px var(--stock),0 9px #152b3d30;
+}
+.demo-ui .demo-brand, .demo-duel .duel-header h1 {
+  color: var(--sun);
+  font-family: var(--display);
+  font-weight: 400;
+  -webkit-text-stroke: 1px #11263a;
+  letter-spacing: .3px;
+  text-shadow: 2px 3px #db402b, 3px 4px #0f2336;
+  transform: rotate(-3deg) skewX(-6deg);
+}
+.demo-ui .demo-brand small {
+  color: var(--stock);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  letter-spacing: 2px;
+}
+.demo-ui .demo-ticket {
+  color: var(--stock);
+  background: transparent;
+  border-left: 2px dashed #fffff466;
+}
+.demo-ticket span { color: #8ddad9; }
+.demo-ui .demo-tools button, .demo-ui .demo-tools select,
+.demo-duel .duel-header :is(a,button,select) {
+  color: var(--press);
+  background-color: var(--stock);
+  border: 2px solid #0d2434;
+  box-shadow: 0 3px #bd9764,0 5px #0b2639;
+  border-radius: 7px;
+  font-weight: 800;
+}
+.demo-ui .demo-tools #openGarageButton, .demo-duel .duel-header button {
+  background-color: var(--sun);
+  box-shadow: 0 3px #e27c33,0 5px #0a2031;
+}
+.demo-ui .demo-tools #demoSound {
+  color:var(--stock);background:var(--press);border:1.5px dashed #fff5d8cc;
+}
+.demo-ui .demo-tools button:hover, .demo-duel .duel-header button:hover:not(:disabled) {
+  background-color:#fffcef;
+  color:var(--press);
+}
+.demo-ui:not(.demo-lane) .demo-score {
+  background: var(--grain) 0 0/4px 4px,var(--stock);
+  border: 2px solid var(--press);
+  box-shadow: 2px 4px 0 var(--press),4px 8px 0 #17374435;
+  border-radius: 3px;
+}
+.demo-ui:not(.demo-lane) .demo-score::before,
+.demo-ui .garage-header span::before, .demo-results::before {
+  content: "";
+  position:absolute;
+  width: 58px;
+  height: 16px;
+  top: -10px;
+  left: calc(50% - 29px);
+  background: repeating-linear-gradient(115deg,#ebbb65ce 0 3px,#ffd482ce 3px 7px);
+  clip-path: polygon(0 0,100% 0,96% 25%,100% 50%,96% 75%,100% 100%,0 100%,4% 75%,0 50%,4% 25%);
+  transform:rotate(5deg);
+}
+.demo-ui:not(.demo-lane) .demo-score div + div { border-left: 2px dotted #183e5266; }
+.demo-ui .demo-score strong { font-family: var(--display); }
+.demo-ui:not(.demo-lane) #demoFuel { color: var(--lagoon); }
+.demo-ui:not(.demo-lane) .demo-blueprint-stats {
+  background: #153747ed;
+  color:var(--stock);
+  border-radius: 3px;
+  font-size: 12px;
+  letter-spacing: .2px;
+  padding: 5px 9px;
+}
+.demo-ui .demo-duel-entry {
+  background: #bc392c; color:#fff7db;
+  border: 2px solid var(--press);
+  transform: rotate(1.25deg);
+  box-shadow: inset 0 0 0 2px #fff4c878, 2px 4px var(--press);
+}
+.demo-ui .demo-duel-entry:hover { background: var(--lagoon); }
+.demo-ui .demo-controls button {
+  color:var(--press);
+  background: var(--stock);
+  border: 2px solid var(--press);
+  box-shadow: inset 0 -3px #ead1a2,0 4px var(--press);
+  text-align:center;
+  justify-content:center;
+}
+.demo-ui .demo-controls [data-tap=water] { background: #b2eae9; box-shadow: inset 0 -3px #67c0cb,0 4px var(--press); }
+.demo-ui .demo-controls [data-hold=boost] { background: #ffad76; box-shadow: inset 0 -3px #ef8050,0 4px var(--press); }
+.demo-ui .demo-controls .hammer {
+  background-color:var(--sun);
+  box-shadow: inset 0 -4px #eb922e,0 4px var(--press);
+}
+.demo-ui .demo-controls .hammer[data-charging=true] {
+  background: linear-gradient(90deg,#64efbb var(--hammer-charge,0%),#ffcb3b var(--hammer-charge,0%));
+}
+.demo-ui .demo-controls button[data-held=true] { transform:translateY(3px); box-shadow:0 1px var(--press); }
+.demo-ui:not(.demo-lane) .demo-hint {
+  color: var(--press);
+  text-wrap: balance;
+}
+.demo-ui .demo-results {
+  background: var(--rules),var(--stock);
+  padding: 30px 24px 24px;
+  text-align:center;
+  border: 3px solid var(--press);
+  box-shadow: 0 0 0 6px var(--stock),8px 11px var(--press),0 0 0 140vmax #0c2338a3;
+  transform:translate(-50%,-50%) rotate(-1.5deg);
+}
+.demo-ui .demo-results::before { top: 4px; }
+.demo-ui .demo-results small { letter-spacing: 2.5px; color:var(--lagoon); }
+.demo-ui .demo-results h2 {
+  font: 48px/1.04 var(--display); text-transform:uppercase; color: var(--press);
+  letter-spacing:.5px; text-shadow:2px 2px var(--sun); margin: 18px 0 10px;
+}
+.demo-ui[data-outcome=clear] .demo-results h2::before {
+  content:"★  ★  ★"; display:block; color:var(--sun); font: bold 32px/1.4 Arial,sans-serif;
+  -webkit-text-stroke: 2px var(--press); text-shadow:2px 3px var(--poppy);
+}
+.demo-ui .demo-results p { white-space: pre-line; font-weight: bold; line-height: 1.8; }
+.demo-ui .demo-results button { font-weight: 800; min-width:108px; }
+.demo-ui .demo-results #demoNext,.demo-ui[data-outcome=retry] .demo-results #demoAgain { background:var(--sun); }
+@media (prefers-reduced-motion:no-preference) {
+  .demo-ui .demo-results:not([hidden]) { animation: print-result .32s cubic-bezier(.18,.88,.3,1.36); }
+  @keyframes print-result { from { opacity:.15; transform: translate(-50%,-54%) scale(.75) rotate(-8deg); } }
+}
+.demo-ui .paper-workshop {
+  color: var(--press);
+  background: linear-gradient(90deg,#de4b35 0 7px,transparent 7px), var(--rules),var(--stock);
+  border-color:var(--press);
+  box-shadow: 0 0 0 100vmax #0c273cc9,7px 7px var(--press);
+}
+.demo-ui .paper-workshop .garage-header {
+  border-bottom: 3px solid var(--press);
+}
+.paper-workshop .garage-header span { position: relative; background: var(--sun); }
+.paper-workshop .garage-header h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: .6px;
+  transform: rotate(-1deg);
+  text-shadow: 2px 3px var(--sun);
+}
+.paper-workshop .garage-header::before {
+  background: repeating-linear-gradient(-57deg,var(--press) 0 6px,var(--sun) 6px 12px);
+  border: 2px solid var(--press);
+}
+.paper-workshop .garage-frame-tabs button,.paper-workshop .garage-tools button {
+  justify-content:center;
+  text-align:center;
+  color: var(--press);
+}
+.paper-workshop .garage-canvas-label {
+  background: var(--press);
+  color:var(--stock);
+}
+.paper-workshop .garage-physics { background:#bce5d7; color:var(--press); border-color:var(--lagoon); }
+.paper-workshop .garage-physics.over-budget { background:#ffcab6; border-color:#b53a26; }
+.paper-workshop .garage-footer { border-top:2px dashed var(--press); }
+.paper-workshop .garage-footer .garage-save { background:#b83729; color:var(--stock); }
+.demo-duel {
+  background: var(--grain) 0 0/5px 5px, #f5d299;
+  --teal: #05676e; --coral:#b9372a;
+}
+.demo-duel .duel-header { background:var(--press); color:var(--stock); padding:6px 12px 10px; border-radius:4px; }
+.demo-duel .duel-header h1 { transform:skewX(-6deg); }
+.demo-duel .duel-lanes > section { box-shadow: 2px 4px var(--press); }
+.demo-duel .duel-readout { background:var(--press); border-color:var(--press); }
+.demo-duel .duel-readout strong { background-color:var(--stock); }
+.demo-duel[data-phase=finished] .duel-readout strong {background-color:var(--sun);}
+.demo-lane .demo-blueprint-stats { color:var(--press); background:#fff6ddde; padding:3px 6px; }
+@media (max-width:700px) {
+  .demo-ui .demo-ticket { padding-inline:8px 0; }
+  .demo-ui .demo-brand small { letter-spacing:1.25px; }
+  .demo-ui .demo-brand { -webkit-text-stroke:0; }
+  .demo-ui .demo-tools #demoSound { border: 2px solid var(--press); }
+  .demo-ui:not(.demo-lane) .demo-score::before { width:40px; left:calc(50% - 20px); height:10px; top:-7px; }
+  .demo-ui .demo-duel-entry { transform:none; }
+  .demo-ui .demo-results { padding:22px 10px 16px; }
+  .demo-ui .demo-results h2 { font-size:36px; }
+  .demo-ui .demo-results button { margin:4px 2px; padding:6px; }
+  .demo-ui .paper-workshop .garage-header h2 { font-size:clamp(18px,6vw,26px); }
+  .demo-duel .duel-header { padding:3px 4px 7px; }
+  .demo-duel .duel-header a,.demo-duel .duel-header button { padding-inline:5px; }
+}

@@ -32,6 +32,9 @@ export function drawBoom(c: CanvasRenderingContext2D, anchor: Point, facing: num
     c.beginPath(); c.arc(0, 0, 11, 0, 2 * Math.PI); c.fillStyle = gold; c.fill(); c.stroke();
     c.fillStyle = ink; c.fillRect(-4, -4, 8, 8);
     c.translate(length, 0);
+    // A folded back plate and a white die-cut rim separate the head from the scenery.
+    c.fillStyle = "#ac4834"; c.strokeStyle = ink; c.lineWidth = 3;
+    c.beginPath(); c.roundRect(-14,-24,45,62,5); c.fill(); c.stroke();
     c.fillStyle = charge >= 1 ? cream : gold;
     c.beginPath(); c.roundRect(-20, -28, 40, 56, 5); c.fill(); c.stroke();
     c.fillStyle = ink;
@@ -43,6 +46,16 @@ export function drawBoom(c: CanvasRenderingContext2D, anchor: Point, facing: num
     for (const y of [-17, -4, 9]) {
         c.beginPath(); c.moveTo(-17, y + 5); c.lineTo(17, y - 4);
         c.lineTo(17, y + 3); c.lineTo(-17, y + 12); c.fill();
+    }
+    for (const y of [-28,28]) for(const x of [-15,15]){
+        c.fillStyle = cream; c.beginPath(); c.arc(x,y,2.4,0,2*Math.PI);c.fill();
+    }
+    if(charge>.6){
+        c.strokeStyle=charge>.95?cream:gold;c.lineWidth=4;
+        for(let i=0;i<5;i++){
+            const a=-1.4+i*.7, d=51+charge*13;
+            c.beginPath();c.moveTo(Math.cos(a)*43,Math.sin(a)*43);c.lineTo(Math.cos(a)*d,Math.sin(a)*d);c.stroke();
+        }
     }
     c.restore();
 }
@@ -82,16 +95,27 @@ export function drawImpact(c: CanvasRenderingContext2D, at: Point, t: number, br
             const r = (i % 2 ? 27 : i % 4 ? 63 : 86) * (.55 + 2.9 * t);
             c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
         }
-        c.closePath(); c.fillStyle = gold; c.fill(); c.strokeStyle = ink; c.stroke();
+        c.closePath(); c.fillStyle = gold; c.fill();
+        c.strokeStyle=cream;c.lineWidth=10;c.stroke();c.strokeStyle=ink;c.lineWidth=4;c.stroke();
+        for(let i=0;i<13;i++){
+            const a=i*2*Math.PI/13;
+            c.save();c.rotate(a);
+            const start = 62 + 193*t;
+            c.fillStyle = i%2 ? "#ee5136" : ink;
+            c.beginPath();c.moveTo(start,-4);c.lineTo(start+14+(i%4)*9,0);c.lineTo(start,4);
+            c.closePath();c.fill();c.restore();
+        }
         c.beginPath(); c.arc(0, 0, 26 + 90 * t, 0, Math.PI * 2);
         c.lineWidth = 8; c.strokeStyle = cream; c.stroke();
         c.restore();
     }
     if (finished) { c.restore(); return; }
     c.translate(0, -95 - t * 90); c.rotate(-.12);
-    c.font = "italic 34px Impact, sans-serif"; c.textAlign = "center";
+    c.font = "italic 40px Impact, sans-serif"; c.textAlign = "center";
     c.strokeStyle = ink; c.lineWidth = 7; c.lineJoin = "round";
     const word = broken ? "KRAK!" : hits ? "CLANG!" : "WHIFF!";
-    c.strokeText(word, 0, 0); c.fillStyle = broken ? gold : cream; c.fillText(word, 0, 0);
+    c.strokeStyle=cream;c.lineWidth=12;c.strokeText(word,0,0);
+    c.strokeStyle=ink;c.lineWidth=7;c.strokeText(word,0,3);c.strokeText(word,0,0);
+    c.fillStyle = broken ? gold : cream; c.fillText(word, 0, 0);
     c.restore();
 }
